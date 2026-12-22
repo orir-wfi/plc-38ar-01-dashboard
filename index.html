@@ -871,15 +871,20 @@
   function loadLogin(){ try{ var r = localStorage.getItem(STORE_KEY); return r ? JSON.parse(r) : null; }catch(e){ return null; } }
 
   // Cloudflare single sign-in: the site's login gate returns this visitor's own
-  // login. No such endpoint on GitHub Pages or a local file -> null.
-  var siteUser = null, activeLogin = null;
+  // login. null = no gate (GitHub Pages, local file, 404); {failed: true} = lookup failed.
+  var site, activeLogin = null; // site stays undefined until the lookup ends
   var SIGNED_OUT_KEY = STORE_KEY + ".signedOut"; // Sign out holds across reloads until someone signs in on the form
   function fetchSiteLogin(){
-    if (location.protocol === "file:") return Promise.resolve(null);
+    if (location.protocol === "file:" || /\.github\.io$/i.test(location.hostname)) return Promise.resolve(null);
     return fetch(location.origin + "/session", { cache: "no-store", headers: { "X-HMI": "1" }, signal: AbortSignal.timeout(5000) })
-      .then(function(r){ return r.ok ? r.json() : null; })
-      .then(function(s){ return s && s.user ? { user: s.user, pass: s.pass, host: DEFAULT_HOST, port: DEFAULT_PORT } : null; })
-      .catch(function(){ return null; });
+      .then(function(r){
+        if (r.status === 404) return null;
+        if (!r.ok) return { failed: true };
+        return r.json().then(function(s){
+          return s && s.user ? { user: s.user, pass: s.pass, host: DEFAULT_HOST, port: DEFAULT_PORT } : { failed: true };
+        });
+      })
+      .catch(function(){ return { failed: true }; });
   }
   // Tries each login in turn; a refused one moves on to the next.
   function connectFirst(logins){
@@ -1070,7 +1075,7 @@
       user: els.fUser.value.trim(), pass: els.fPass.value,
       host: els.fHost.value.trim() || DEFAULT_HOST, port: els.fPort.value.trim() || DEFAULT_PORT
     };
-    if (siteUser) login.forUser = siteUser;
+    login.forUser = HmiLogic.loginOwner(site);
     try{ localStorage.removeItem(SIGNED_OUT_KEY); }catch(e){}
     saveLogin(login);
     if(client){ client.end(true); client = null; }
@@ -1109,15 +1114,18 @@
       applyTelemetry(HmiLogic.DEMO_FRAMES[demo]);
     });
   } else {
-    if (saved && saved.user) { els.fUser.value = saved.user; els.fPass.value = saved.pass || ""; }
     var pageReady = new Promise(function(ok){ document.addEventListener("DOMContentLoaded", ok); });
     Promise.all([fetchSiteLogin(), pageReady]).then(function(r){
-      siteUser = r[0] && r[0].user;
-      if (activeLogin) return; // signed in by hand meanwhile
+      site = r[0];
+      if (activeLogin) { // signed in by hand meanwhile: its owner is known only now
+        activeLogin.forUser = HmiLogic.loginOwner(site); saveLogin(activeLogin); return;
+      }
       var signedOut = false;
       try{ signedOut = localStorage.getItem(SIGNED_OUT_KEY) === "1"; }catch(e){}
       var plan = signedOut ? [] : HmiLogic.loginPlan(r[0], saved);
       if (!plan.length) { showSignin(); return; }
+      // Prefill only a saved login this visitor may use.
+      if (saved && plan.indexOf(saved) !== -1) { els.fUser.value = saved.user; els.fPass.value = saved.pass || ""; }
       window.hmiShowPage("overview");
       connectFirst(plan); // on connect the current page is re-announced (F3)
     });

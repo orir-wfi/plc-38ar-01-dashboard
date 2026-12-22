@@ -648,15 +648,19 @@
     return Object.assign({}, saved, { host: host, port: port });
   }
 
-  // Which logins to try, in order. site = the Cloudflare login (null on GitHub Pages);
+  // Which logins to try, in order. site = the Cloudflare login, null = no login gate
+  // (GitHub Pages), {failed: true} = gated but the lookup failed (nothing is used then);
   // saved.forUser = the site user who typed that saved login on this device. A saved login is
-  // used only for that same user; if the site lookup failed, a tagged one is not used at all.
+  // used only for that same user.
   function loginPlan(site, saved) {
     const own = saved && saved.user ? saved : null;
-    if (!site || !site.user) return own && !own.forUser ? [own] : [];
+    if (site && !site.user) return [];
+    if (!site) return own && !own.forUser ? [own] : [];
     if (!own || (own.user === site.user && own.pass === site.pass)) return [site];
     return own.forUser === site.user ? [own, site] : [site];
   }
+  // Owner tag for a login typed on the form; '?' = owner unknown, never reused.
+  function loginOwner(site) { return site === null ? undefined : (site && site.user) || '?'; }
   // CONNACK "bad username or password" / "not authorized" (MQTT 3.1.1 and 5 codes).
   function loginRefused(err) { return !!err && [4, 5, 134, 135].includes(err.code); }
 
@@ -961,7 +965,7 @@
     createRing, sparklinePath, DEMO_FRAMES, describeBoot, sdCardStatus, rebootReplyText, isNewBoot,
     historyWindow, historyWindowAt, historyStepSeconds, createHistoryAssembler, historyColumns,
     historyAppendLive, nearestIndex, trendValueText, telemetryToHistoryRow, historyEventText, historyErrorText, historyNeedsReload, historyStillBusy, stepShade, demoHistoryChunks,
-    HIDDEN_PAUSE_MS, IDLE_PAUSE_MS, hmiPauseReason, plcNotAnswering, LIVE_STALE_MS, liveDataState, migrateSavedLogin, loginPlan, loginRefused,
+    HIDDEN_PAUSE_MS, IDLE_PAUSE_MS, hmiPauseReason, plcNotAnswering, LIVE_STALE_MS, liveDataState, migrateSavedLogin, loginPlan, loginOwner, loginRefused,
     emailRequestWrites, emailResetWrites, dailyEmailResultText, dailyEmailStatus, EMAIL_PAUSED_TEXT,
     CAL_INSTRUMENTS, PROCESS_SETPOINTS, cycleRunText, averageLast, currentValueFromMilliamps, zeroAdjust, twoPointRange, validateRange, validateRawCapture, validateElectrical, calibrationConfirmText,
     currentValueForSetpoint, flowTriggerFromTimer,
