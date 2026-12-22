@@ -648,6 +648,18 @@
     return Object.assign({}, saved, { host: host, port: port });
   }
 
+  // Which logins to try, in order. site = the Cloudflare login (null on GitHub Pages);
+  // saved.forUser = the site user who typed that saved login on this device.
+  function loginPlan(site, saved) {
+    const own = saved && saved.user ? saved : null;
+    if (!site || !site.user) return own ? [own] : [];
+    if (!own || (own.user === site.user && own.pass === site.pass)) return [site];
+    if (own.forUser === site.user) return [own, site];
+    return own.forUser ? [site] : [site, own];
+  }
+  // CONNACK "bad username or password" / "not authorized" (MQTT 3.1.1 and 5 codes).
+  function loginRefused(err) { return !!err && [4, 5, 134, 135].includes(err.code); }
+
   // Neutral grays by step (ISA-101: no alarm colours).
   const STEP_SHADES = { 100: '#b3b8bb', 102: '#e3e5e6', 104: '#c8cccd', 106: '#8f989c', 108: '#c8cccd', 110: '#6f787c' };
   function stepShade(step) { return STEP_SHADES[step] || '#d5d8d9'; }
@@ -949,7 +961,7 @@
     createRing, sparklinePath, DEMO_FRAMES, describeBoot, sdCardStatus, rebootReplyText, isNewBoot,
     historyWindow, historyWindowAt, historyStepSeconds, createHistoryAssembler, historyColumns,
     historyAppendLive, nearestIndex, trendValueText, telemetryToHistoryRow, historyEventText, historyErrorText, historyNeedsReload, historyStillBusy, stepShade, demoHistoryChunks,
-    HIDDEN_PAUSE_MS, IDLE_PAUSE_MS, hmiPauseReason, plcNotAnswering, LIVE_STALE_MS, liveDataState, migrateSavedLogin,
+    HIDDEN_PAUSE_MS, IDLE_PAUSE_MS, hmiPauseReason, plcNotAnswering, LIVE_STALE_MS, liveDataState, migrateSavedLogin, loginPlan, loginRefused,
     emailRequestWrites, emailResetWrites, dailyEmailResultText, dailyEmailStatus, EMAIL_PAUSED_TEXT,
     CAL_INSTRUMENTS, PROCESS_SETPOINTS, cycleRunText, averageLast, currentValueFromMilliamps, zeroAdjust, twoPointRange, validateRange, validateRawCapture, validateElectrical, calibrationConfirmText,
     currentValueForSetpoint, flowTriggerFromTimer,
