@@ -649,13 +649,13 @@
   }
 
   // Which logins to try, in order. site = the Cloudflare login (null on GitHub Pages);
-  // saved.forUser = the site user who typed that saved login on this device.
+  // saved.forUser = the site user who typed that saved login on this device. A saved login is
+  // used only for that same user; if the site lookup failed, a tagged one is not used at all.
   function loginPlan(site, saved) {
     const own = saved && saved.user ? saved : null;
-    if (!site || !site.user) return own ? [own] : [];
+    if (!site || !site.user) return own && !own.forUser ? [own] : [];
     if (!own || (own.user === site.user && own.pass === site.pass)) return [site];
-    if (own.forUser === site.user) return [own, site];
-    return own.forUser ? [site] : [site, own];
+    return own.forUser === site.user ? [own, site] : [site];
   }
   // CONNACK "bad username or password" / "not authorized" (MQTT 3.1.1 and 5 codes).
   function loginRefused(err) { return !!err && [4, 5, 134, 135].includes(err.code); }

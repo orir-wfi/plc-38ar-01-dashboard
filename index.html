@@ -873,9 +873,10 @@
   // Cloudflare single sign-in: the site's login gate returns this visitor's own
   // login. No such endpoint on GitHub Pages or a local file -> null.
   var siteUser = null, activeLogin = null;
+  var SIGNED_OUT_KEY = STORE_KEY + ".signedOut"; // Sign out holds across reloads until someone signs in on the form
   function fetchSiteLogin(){
     if (location.protocol === "file:") return Promise.resolve(null);
-    return fetch(location.origin + "/session", { cache: "no-store", signal: AbortSignal.timeout(5000) })
+    return fetch(location.origin + "/session", { cache: "no-store", headers: { "X-HMI": "1" }, signal: AbortSignal.timeout(5000) })
       .then(function(r){ return r.ok ? r.json() : null; })
       .then(function(s){ return s && s.user ? { user: s.user, pass: s.pass, host: DEFAULT_HOST, port: DEFAULT_PORT } : null; })
       .catch(function(){ return null; });
@@ -988,7 +989,6 @@
     }
     client.on("connect", function(){
       onRefused = null; // accepted once: later errors are not a wrong login
-      if (siteUser && login.user !== siteUser && !login.forUser) { login.forUser = siteUser; saveLogin(login); }
       els.connectBtn.disabled = false; els.connectBtn.textContent = "Sign in";
       setStatus("", "Waiting for telemetry");
       els.signedInAs.textContent = "Signed in as " + login.user + (isOperator ? " (operator)" : " (viewer, read-only)");
@@ -1045,7 +1045,7 @@
   }
 
   window.hmiSignOut = function(){
-    try{ localStorage.removeItem(STORE_KEY); }catch(e){}
+    try{ localStorage.removeItem(STORE_KEY); localStorage.setItem(SIGNED_OUT_KEY, "1"); }catch(e){}
     stopWatch(); paused = false;
     if ($("pauseDialog").open) $("pauseDialog").close();
     if (client) { client.end(true); client = null; }
@@ -1071,6 +1071,7 @@
       host: els.fHost.value.trim() || DEFAULT_HOST, port: els.fPort.value.trim() || DEFAULT_PORT
     };
     if (siteUser) login.forUser = siteUser;
+    try{ localStorage.removeItem(SIGNED_OUT_KEY); }catch(e){}
     saveLogin(login);
     if(client){ client.end(true); client = null; }
     connect(login);
@@ -1113,7 +1114,9 @@
     Promise.all([fetchSiteLogin(), pageReady]).then(function(r){
       siteUser = r[0] && r[0].user;
       if (activeLogin) return; // signed in by hand meanwhile
-      var plan = HmiLogic.loginPlan(r[0], saved);
+      var signedOut = false;
+      try{ signedOut = localStorage.getItem(SIGNED_OUT_KEY) === "1"; }catch(e){}
+      var plan = signedOut ? [] : HmiLogic.loginPlan(r[0], saved);
       if (!plan.length) { showSignin(); return; }
       window.hmiShowPage("overview");
       connectFirst(plan); // on connect the current page is re-announced (F3)
